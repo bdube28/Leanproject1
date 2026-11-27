@@ -1,1 +1,3 @@
-def hello := "world"
+import Mathlib
+
+--! Introduction of the project
