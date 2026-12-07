@@ -497,6 +497,17 @@ theorem dist_top_of_unreachable {st : DijkstraState Vertex} (inv : Invariant st)
   obtain ⟨n, _, hw⟩ := inv.sound v hne
   exact h ⟨n, hw⟩
 
-
+/- This is the main correctness theorem for Dijkstra's algorithm -/
+theorem dijkstra_correct {g : WeightedGraph Vertex} {s : Vertex} (hs : s ∈ g.vertices)
+    {st : DijkstraState Vertex}
+    (hreach : Relation.ReflTransGen Step (InitialState g s) st) (hd : Done st) :
+    (∀ v n, ShortestDistance g s v n ↔ st.distances v = (n : ℕ∞)) ∧
+    (∀ v, (¬ ∃ n, Walk g s v n) → st.distances v = ⊤) := by
+  have inv := invariant_reachable hs hreach
+  obtain ⟨hg, hsrc⟩ := reachable_graph_source hreach
+  rw [← hg, ← hsrc]
+  exact ⟨fun v n => ⟨fun h => dist_eq_of_shortest inv hd h,
+     fun h => shortestDistance_of_done inv hd h⟩,
+     fun v h => dist_top_of_unreachable inv h⟩
 
 end Dijkstra
