@@ -13,3 +13,4 @@ This file is the project-wide record of instructions given to agents.
 ## Global instructions
 
 - Keep track of all global instructions given during this project.
+- Do not provide unsolicited suggestions; the user will consult when they need help.

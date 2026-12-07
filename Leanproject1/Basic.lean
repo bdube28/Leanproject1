@@ -9,8 +9,10 @@ the correctness of the algorithm by showng that the invariant conditions hold at
 
 namespace Dijkstra
 
+variable {Vertex : Type} [DecidableEq Vertex]
+
 /-- A finite directed graph with natural-number (No negative weights) edge weights. -/
-structure WeightedGraph (Vertex : Type) where
+structure WeightedGraph (Vertex) where
   vertices : Finset Vertex
   outgoing : Vertex → List (Vertex × Nat)
   edge_endpoints_mem :
@@ -26,13 +28,13 @@ structure WeightedGraph (Vertex : Type) where
 
 /- Labelling the vertices as visited nodes or unvisited nodes -/
 
-structure DijkstraState (Vertex : Type) where
- graph: WeightedGraph Vertex
- source: Vertex
+structure DijkstraState (Vertex) where
+ graph : WeightedGraph Vertex
+ source : Vertex
  visited  : Finset Vertex
  distances : Vertex → ℕ∞
 
-def InitialState {Vertex : Type} [DecidableEq Vertex] (g : WeightedGraph Vertex) (s : Vertex)
+def InitialState (g : WeightedGraph Vertex) (s : Vertex)
 : DijkstraState Vertex :=
   { graph := g,
     source := s,
@@ -47,13 +49,46 @@ def InitialState {Vertex : Type} [DecidableEq Vertex] (g : WeightedGraph Vertex)
    the distance to all the other nodes from s is set to a top value T which represents infinity.
     -/
 
-def Neighbors {Vertex : Type} (g : WeightedGraph Vertex) (v : Vertex)
+def Neighbors (g : WeightedGraph Vertex) (v : Vertex)
 : List Vertex :=
  (g.outgoing v).map (fun edge => edge.1)
 /-(This function takes a (vertex, edge) pair for each outgoing edge of a vertex
 and returns the target vertex as its neighbor )-/
 
-/- Calculate the distance from the source to each unvisited vertex -/
+/- Calculate the distance from one vertix to another  -/
+
+inductive Walk (g : WeightedGraph Vertex) : Vertex → Vertex → ℕ → Prop
+    | base {v : Vertex} : Walk g v v 0
+    | step {a b c : Vertex} {x y: ℕ} :
+  Walk g a b x → (c, y) ∈ g.outgoing b → Walk g a c (x + y)
+
+/-Calculate the shortest distance from the source to each univisited vertex-/
+
+def ShortestDistance (g : WeightedGraph Vertex) (s v : Vertex)
+ (n : ℕ) : Prop :=
+ Walk g s v n ∧  ∀ m, Walk g s v m → n ≤ m
+
+/-n is the minumum distance from s to v-/
+
+/-A theroem that shows that if a to b exists and
+ b to c also exists then a to c also exists -/
+
+theorem Walk.append_edge {g : WeightedGraph Vertex} {a b c : Vertex} {x y : ℕ}
+  (h1 : Walk g a b x) (h2 : (c, y) ∈ g.outgoing b) :
+  Walk g a c (x + y) :=
+  Walk.step h1 h2
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 end Dijkstra
