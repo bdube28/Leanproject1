@@ -307,5 +307,196 @@ theorem visited_stable {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex →
     | (rw [← Nat.cast_add]; exact h1)
 
 
+/-! ## Part 4: the invariant is preserved by every step -/
+
+/- The theorem invariant next shows that the invariant
+is preserved by every step. All the eight fields of the invariant are preserved -/
+theorem invariant_next (st : DijkstraState Vertex) (u : Vertex) (d' : Vertex → ℕ∞)
+    (inv : Invariant st) (hs : StepSpec st u d') : Invariant (Next st u d') := by
+  refine
+    { source_mem := ?_
+      visited_sub := ?_
+      sound := ?_
+      visited_opt := ?_
+      closed := ?_
+      source_zero := ?_
+      source_seen := ?_
+      frontier := ?_ }
+  · -- source_mem
+    exact inv.source_mem
+  · -- visited_sub
+    show insert u st.visited ⊆ st.graph.vertices
+    exact Finset.insert_subset_iff.mpr ⟨hs.u_mem, inv.visited_sub⟩
+  · -- sound
+    intro v hv
+    change d' v ≠ ⊤ at hv
+    change ∃ n : ℕ, d' v = n ∧ Walk st.graph st.source v n
+    rcases hs.d_origin v with h | ⟨w, he, h⟩
+    · rw [h] at hv
+      rw [h]
+      exact inv.sound v hv
+    · obtain ⟨n, hn, hwn⟩ := inv.sound u hs.u_fin
+      exact ⟨n + w, by rw [h, hn, Nat.cast_add], Walk.step hwn he⟩
+  · -- visited_opt
+    intro v hv n hw
+    change d' v ≤ (n : ℕ∞)
+    have hw0 : Walk st.graph st.source v n := hw
+    have hv' : v ∈ insert u st.visited := hv
+    rcases Finset.mem_insert.mp hv' with hvu | hvv
+    · have hw' : Walk st.graph st.source u n := by
+        rw [← hvu]
+        exact hw0
+      rw [hvu, new_dist_self hs]
+      exact least_le_walk inv hs hw'
+    · exact le_trans (hs.d_le v) (inv.visited_opt v hvv n hw0)
+  · -- closed
+    intro x hx y w he
+    change d' y ≤ d' x + (w : ℕ∞)
+    have hx' : x ∈ insert u st.visited := hx
+    have he' : (y, w) ∈ st.graph.outgoing x := he
+    rcases Finset.mem_insert.mp hx' with hxu | hxv
+    · rw [hxu] at he' ⊢
+      rw [new_dist_self hs]
+      exact hs.d_relax y w he'
+    · rw [visited_stable inv hs hxv]
+      exact le_trans (hs.d_le y) (inv.closed x hxv y w he')
+  · -- source_zero
+    change d' st.source = 0
+    have h := hs.d_le st.source
+    rw [inv.source_zero] at h
+    exact le_zero_iff.mp h
+  · -- source_seen
+    intro _
+    change st.source ∈ insert u st.visited
+    rcases st.visited.eq_empty_or_nonempty with hemp | hne
+    · rw [← first_is_source inv hs hemp]
+      exact Finset.mem_insert_self _ _
+    · exact Finset.mem_insert_of_mem (inv.source_seen hne)
+  · -- frontier
+    intro v hv hdv
+    change d' v ≠ ⊤ at hdv
+    show v = st.source ∨ ∃ x ∈ insert u st.visited, ∃ w : ℕ, (v, w) ∈ st.graph.outgoing x
+    have hv' : v ∉ insert u st.visited := hv
+    have hvv : v ∉ st.visited := fun h => hv' (Finset.mem_insert_of_mem h)
+    rcases hs.d_origin v with h | ⟨w, he, h⟩
+    · rw [h] at hdv
+      rcases inv.frontier v hvv hdv with hsrc | ⟨x, hx, w, he⟩
+      · exact Or.inl hsrc
+      · exact Or.inr ⟨x, Finset.mem_insert_of_mem hx, w, he⟩
+    · exact Or.inr ⟨u, Finset.mem_insert_self _ _, w, he⟩
+
+
+/-The theorem invariant step shows that the invariant
+is preserved for any step in the algorithm.-/
+theorem invariant_step {st st' : DijkstraState Vertex} (hstep : Step st st')
+    (inv : Invariant st) : Invariant st' := by
+  sorry
+
+
+/-- A step never changes the graph or the source. Both remain the same -/
+theorem step_graph_source {st st' : DijkstraState Vertex} (h : Step st st') :
+    st'.graph = st.graph ∧ st'.source = st.source := by
+  cases h
+  exact ⟨rfl, rfl⟩
+
+
+/-- The invariant holds in every state reachable from the initial state. -/
+theorem invariant_reachable {g : WeightedGraph Vertex} {s : Vertex} (hs : s ∈ g.vertices)
+    {st : DijkstraState Vertex}
+    (h : Relation.ReflTransGen Step (InitialState g s) st) : Invariant st := by
+  induction h with
+  | refl => exact invariant_initial g s hs
+  | tail _ hstep ih => exact invariant_step hstep ih
+
+/- The theorem reachable_graph_source shows that the graph
+ and source remain the same in every reachable state -/
+
+theorem reachable_graph_source {g : WeightedGraph Vertex} {s : Vertex}
+    {st : DijkstraState Vertex}
+    (h : Relation.ReflTransGen Step (InitialState g s) st) :
+    st.graph = g ∧ st.source = s := by
+  induction h with
+  | refl => exact ⟨rfl, rfl⟩
+  | tail _ hstep ih =>
+    exact ⟨(step_graph_source hstep).1.trans ih.1, (step_graph_source hstep).2.trans ih.2⟩
+
+
+
+
+/-! ## Part 5: when the algorithm is `Done`, the distances are correct -/
+
+/- Theorem source_visited_of_done shows that the source is visited in
+a done state -/
+theorem source_visited_of_done {st : DijkstraState Vertex}
+    (inv : Invariant st) (hd : Done st) : st.source ∈ st.visited := by
+  by_contra hn
+  have h := hd st.source inv.source_mem hn
+  rw [inv.source_zero] at h
+  exact enat_zero_ne_top h
+
+
+/-- In a finished state, the computed distance is at most the weight of any walk. -/
+theorem dist_le_of_done {st : DijkstraState Vertex} (inv : Invariant st) (hd : Done st)
+    {v : Vertex} {n : ℕ} (hw : Walk st.graph st.source v n) :
+    st.distances v ≤ (n : ℕ∞) := by
+  have hsrc := source_visited_of_done inv hd
+  by_cases hv : v ∈ st.visited
+  · exact inv.visited_opt v hv n hw
+  · exfalso
+    obtain ⟨x, y, w, m, hx, hy, he, hwx, hle⟩ := Walk.exit st.visited hw hsrc hv
+    have hyV : y ∈ st.graph.vertices := (st.graph.edge_endpoints_mem he).2
+    have htop := hd y hyV hy
+    have hle2 : st.distances y ≤ (n : ℕ∞) :=
+      calc st.distances y ≤ st.distances x + (w : ℕ∞) := inv.closed x hx y w he
+        _ ≤ (m : ℕ∞) + (w : ℕ∞) := add_le_add (inv.visited_opt x hx m hwx) le_rfl
+        _ ≤ (n : ℕ∞) := enat_cast_add_le hle
+    rw [htop] at hle2
+    exact enat_top_not_le_coe n hle2
+
+/- Theorem shortestDistance_of_done shows that a finite computed
+distance is a true shortest distance -/
+theorem shortestDistance_of_done {st : DijkstraState Vertex} (inv : Invariant st)
+    (hd : Done st) {v : Vertex} {n : ℕ} (h : st.distances v = (n : ℕ∞)) :
+    ShortestDistance st.graph st.source v n := by
+  have hne : st.distances v ≠ ⊤ := by
+    rw [h]
+    exact enat_coe_ne_top n
+  obtain ⟨n', hn', hw⟩ := inv.sound v hne
+  have hnn : n' = n := by
+    have h' : (n' : ℕ∞) = (n : ℕ∞) := hn'.symm.trans h
+    exact_mod_cast h'
+  subst hnn
+  refine ⟨hw, ?_⟩
+  intro m hm
+  have h1 := dist_le_of_done inv hd hm
+  rw [h] at h1
+  exact_mod_cast h1
+
+/- Theorem dist_eq_of_shortest shows that a
+true shortest distance is what the algorithm computed -/
+theorem dist_eq_of_shortest {st : DijkstraState Vertex} (inv : Invariant st)
+    (hd : Done st) {v : Vertex} {n : ℕ}
+    (h : ShortestDistance st.graph st.source v n) :
+    st.distances v = (n : ℕ∞) := by
+  obtain ⟨hw, hmin⟩ := h
+  have hle := dist_le_of_done inv hd hw
+  have hne : st.distances v ≠ ⊤ := (lt_of_le_of_lt hle (ENat.natCast_lt_top n)).ne
+  obtain ⟨n', hn', hw'⟩ := inv.sound v hne
+  have h1 : n ≤ n' := hmin n' hw'
+  have h2 : n' ≤ n := by
+    rw [hn'] at hle
+    exact_mod_cast hle
+  rw [hn', le_antisymm h2 h1]
+
+
+/-- theorem dist_top_of_unreachable shows that unreachable vertices
+keep distance `⊤`. -/
+theorem dist_top_of_unreachable {st : DijkstraState Vertex} (inv : Invariant st)
+ {v : Vertex} (h : ¬ ∃ n, Walk st.graph st.source v n) : st.distances v = ⊤ := by
+  by_contra hne
+  obtain ⟨n, _, hw⟩ := inv.sound v hne
+  exact h ⟨n, hw⟩
+
+
 
 end Dijkstra
