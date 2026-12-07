@@ -74,19 +74,86 @@ def ShortestDistance (g : WeightedGraph Vertex) (s v : Vertex)
  b to c also exists then a to c also exists -/
 
 theorem Walk.append_edge {g : WeightedGraph Vertex} {a b c : Vertex} {x y : ℕ}
-  (h1 : Walk g a b x) (h2 : (c, y) ∈ g.outgoing b) :
-  Walk g a c (x + y) :=
-  Walk.step h1 h2
+    (h1 : Walk g a b x) (h2 : (c, y) ∈ g.outgoing b) :
+    Walk g a c (x + y) :=
+    Walk.step h1 h2
 
+/- A theorem that shows that when moving from a vertex that is
+Settled to one that is Unsettled, you need to first
+get out of the set S for settled vertices to reach the unsettled vertex. -/
 
+theorem Walk.exit {g : WeightedGraph Vertex} (S : Finset Vertex)
+{a u : Vertex} {n : ℕ} (h : Walk g a u n) : a ∈ S → u ∉ S →
+∃ x y : Vertex, ∃ w m : ℕ, x ∈ S ∧ y ∉ S ∧ (y, w) ∈ g.outgoing x ∧
+ Walk g a x m ∧ m + w ≤ n := by
+    sorry
 
+/- The algorithm maintains a state consisting of the graph, the source vertex,
+   the set of visited vertices, and the current distances from the source to each vertex.
+   At each step, it selects an unvisited vertex with the smallest distance and updates
+   the distances to its neighbors. -/
 
+structure StepSpec (st : DijkstraState Vertex) (u : Vertex)
+(d' : Vertex → ℕ∞) : Prop where
+  u_mem : u ∈ st.graph.vertices
+  u_new : u ∉ st.visited
+  u_fin : st.distances u ≠ ⊤
+  u_least : ∀ v ∈ st.graph.vertices,
+  v ∉ st.visited → st.distances u ≤ st.distances v
+  d_le : ∀ v, d' v ≤ st.distances v
+  d_relax : ∀ v (w : ℕ), (v, w) ∈ st.graph.outgoing u →
+  d' v ≤ st.distances u + (w : ℕ∞)
+  d_origin : ∀ v, d' v = st.distances v ∨
+    ∃ w : ℕ, (v, w) ∈ st.graph.outgoing u ∧ d' v = st.distances u + (w : ℕ∞)
 
+/- The StepSpec -/
+/- u_mem : u is a vertex in the graph
+   u_new : u is an unvisited vertex
+   u_fin : u has a finite distance
+   u_least : u has the least finite distance among unvisited vertices
+   d_le : the new distances are at most the old distances
+   d_relax : the new distances are obtained by relaxing the old
+   distances along edges leaving u
+   d_origin : the new distances are either the old distances or obtained
+   by relaxing along edges leaving u -/
 
+/- The Next function updates the state by marking a vertex as visited
+and updating its distance -/
+def Next [DecidableEq Vertex] (st : DijkstraState Vertex) (u : Vertex)
+    (d' : Vertex → ℕ∞) : DijkstraState Vertex :=
+  { st with visited := insert u st.visited, distances := d' }
 
+/- The Step inductive defines the valid transitions in the algorithm
+   It uses the StepSpec to ensure each transition is valid
+   It also uses the Next function to update the state at  each step-/
+inductive Step [DecidableEq Vertex] : DijkstraState Vertex → DijkstraState Vertex → Prop
+  | mk (st : DijkstraState Vertex) (u : Vertex) (d' : Vertex → ℕ∞) :
+      StepSpec st u d' → Step st (Next st u d')
 
+/-- The definition Done shows that the algorithm is complete.
+Used to terminate the loop  -/
+def Done (st : DijkstraState Vertex) : Prop :=
+  ∀ v ∈ st.graph.vertices, v ∉ st.visited → st.distances v = ⊤
 
+/- Theorem enat_zero_ne_top shows that zero is not equal to top -/
 
+theorem enat_zero_ne_top : (0 : ℕ∞) ≠ ⊤ := by
+  first
+  | simp
+  | exact_mod_cast ENat.coe_ne_top 0
+
+/- Theorem enat_coe_ne_top shows that any finite number n is not equal to the top element -/
+
+theorem enat_coe_ne_top (n : ℕ) : (n : ℕ∞) ≠ ⊤ := by
+  first
+  | simp
+  | exact ENat.coe_ne_top n
+
+/- Theorem enat_top_not_le_coe shows that the top element is not less than or equal to any finite number -/
+theorem enat_top_not_le_coe (n : ℕ) : ¬ ((⊤ : ℕ∞) ≤ (n : ℕ∞)) := by
+  first
+  | simp
+  | exact not_le_of_lt (ENat.coe_lt_top n)
 
 
 
