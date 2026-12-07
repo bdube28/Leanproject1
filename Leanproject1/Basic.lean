@@ -183,6 +183,71 @@ structure Invariant (st : DijkstraState Vertex) : Prop where
   frontier : ∀ v, v ∉ st.visited → st.distances v ≠ ⊤ →
     v = st.source ∨ ∃ x ∈ st.visited, ∃ w : ℕ, (v, w) ∈ st.graph.outgoing x
 
+/-! ## Part 1: small arithmetic helper -/
+
+/- The theorem enat_cast_add_le shows that the sum of
+two finite numbers is less than or equal to the sum of their casts -/
+
+theorem enat_cast_add_le {m w n : ℕ} (h : m + w ≤ n) :
+    (m : ℕ∞) + (w : ℕ∞) ≤ (n : ℕ∞) := by
+  first
+  | exact_mod_cast h
+  | (rw [← Nat.cast_add]; exact_mod_cast h)
+
+
+/- The theorem invariant_initial shows that the invariant
+ holds at the start of the algorithm -/
+
+theorem invariant_initial (g : WeightedGraph Vertex) (s : Vertex) (hs : s ∈ g.vertices) :
+    Invariant (InitialState g s) := by
+  refine
+    { source_mem := ?_
+      visited_sub := ?_
+      sound := ?_
+      visited_opt := ?_
+      closed := ?_
+      source_zero := ?_
+      source_seen := ?_
+      frontier := ?_ }
+  · -- source_mem
+    exact hs
+  · -- visited_sub
+    show (∅ : Finset Vertex) ⊆ g.vertices
+    exact Finset.empty_subset _
+  · -- sound
+    intro v hv
+    by_cases h : v = s
+    · refine ⟨0, ?_, ?_⟩
+      · show (if v = s then (0 : ℕ∞) else ⊤) = ((0 : ℕ) : ℕ∞)
+        simp [h]
+      · show Walk g s v 0
+        rw [h]
+        exact Walk.base
+    · exfalso
+      apply hv
+      show (if v = s then (0 : ℕ∞) else ⊤) = ⊤
+      simp [h]
+  · -- visited_opt (nothing is visited yet)
+    intro v hv
+    simp [InitialState] at hv
+  · -- closed (nothing is visited yet)
+    intro x hx
+    simp [InitialState] at hx
+  · -- source_zero
+    show (if s = s then (0 : ℕ∞) else ⊤) = 0
+    simp
+  · -- source_seen
+    intro h
+    simp [InitialState] at h
+  · -- frontier
+    intro v _ hv
+    left
+    by_contra h
+    apply hv
+    have h' : v ≠ s := h
+    show (if v = s then (0 : ℕ∞) else ⊤) = ⊤
+    simp [h']
+
 
 
 end Dijkstra
