@@ -156,6 +156,33 @@ theorem enat_top_not_le_coe (n : ℕ) : ¬ ((⊤ : ℕ∞) ≤ (n : ℕ∞)) := 
   | exact not_le_of_lt (ENat.coe_lt_top n)
 
 
+/- The Structure Invariant defines the properties
+that are maintained throughout the algorithm --/
+
+/- The Invariant structure defines the properties that are maintained throughout the algorithm.
+   It ensures that the source vertex is in the graph, the visited vertices are a subset of the graph,
+   every finite distance corresponds to a real walk, visited vertices have optimal distances,
+   edges out of visited vertices are relaxed, the source has distance zero, and
+   vertices with finite distances are either the source or connected to visited vertices. -/
+
+structure Invariant (st : DijkstraState Vertex) : Prop where
+  source_mem : st.source ∈ st.graph.vertices
+  visited_sub : st.visited ⊆ st.graph.vertices
+  /-- every finite distance is the weight of a real walk -/
+  sound : ∀ v, st.distances v ≠ ⊤ →
+    ∃ n : ℕ, st.distances v = n ∧ Walk st.graph st.source v n
+  /-- visited vertices have a distance no larger than any walk: it is optimal -/
+  visited_opt : ∀ v ∈ st.visited, ∀ n : ℕ, Walk st.graph st.source v n →
+    st.distances v ≤ (n : ℕ∞)
+  /-- edges out of visited vertices are already relaxed -/
+  closed : ∀ x ∈ st.visited, ∀ y (w : ℕ), (y, w) ∈ st.graph.outgoing x →
+    st.distances y ≤ st.distances x + (w : ℕ∞)
+  source_zero : st.distances st.source = 0
+  source_seen : st.visited.Nonempty → st.source ∈ st.visited
+  /-- a vertex with a finite distance is the source or hangs off a visited vertex -/
+  frontier : ∀ v, v ∉ st.visited → st.distances v ≠ ⊤ →
+    v = st.source ∨ ∃ x ∈ st.visited, ∃ w : ℕ, (v, w) ∈ st.graph.outgoing x
+
 
 
 end Dijkstra
