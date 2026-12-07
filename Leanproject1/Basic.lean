@@ -510,4 +510,10 @@ theorem dijkstra_correct {g : WeightedGraph Vertex} {s : Vertex} (hs : s ∈ g.v
      fun h => shortestDistance_of_done inv hd h⟩,
      fun v h => dist_top_of_unreachable inv h⟩
 
+/- The theorem dijkstra_correct shows that the algorithm computes the
+shortest distances correctly. It states that for any vertex v and distance n,
+v has a shortest distance of n if and only if the computed distance in the
+final state is equal to n. Additionally, if there is no walk from
+the source to v, then the computed distance is ⊤ (infinity). -/
+
 end Dijkstra
