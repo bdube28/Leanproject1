@@ -250,4 +250,62 @@ theorem invariant_initial (g : WeightedGraph Vertex) (s : Vertex) (hs : s ∈ g.
 
 
 
+/-! ## Part 3: helper lemmas about one step -/
+
+
+/-- If nothing is visited yet, the vertex chosen is the source. -/
+theorem first_is_source {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex → ℕ∞}
+    (inv : Invariant st) (hs : StepSpec st u d') (hemp : st.visited = ∅) :
+    u = st.source := by
+  rcases inv.frontier u hs.u_new hs.u_fin with h | ⟨x, hx, _⟩
+  · exact h
+  · rw [hemp] at hx
+    exact absurd hx (by simp)
+
+
+
+/- The theorem least_le_walk shows that the distance to the chosen vertex
+ is no larger than the weight of any walk to it. -/
+theorem least_le_walk {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex → ℕ∞}
+    (inv : Invariant st) (hs : StepSpec st u d') {n : ℕ}
+    (hw : Walk st.graph st.source u n) : st.distances u ≤ (n : ℕ∞) := by
+  rcases st.visited.eq_empty_or_nonempty with hemp | hne
+  · rw [first_is_source inv hs hemp, inv.source_zero]
+    exact zero_le
+  · have hsrc : st.source ∈ st.visited := inv.source_seen hne
+    obtain ⟨x, y, w, m, hx, hy, he, hwx, hle⟩ :=
+      Walk.exit st.visited hw hsrc hs.u_new
+    have hyV : y ∈ st.graph.vertices := (st.graph.edge_endpoints_mem he).2
+    calc st.distances u ≤ st.distances y := hs.u_least y hyV hy
+      _ ≤ st.distances x + (w : ℕ∞) := inv.closed x hx y w he
+      _ ≤ (m : ℕ∞) + (w : ℕ∞) := add_le_add (inv.visited_opt x hx m hwx) le_rfl
+      _ ≤ (n : ℕ∞) := enat_cast_add_le hle
+
+
+/-- The new distance of the chosen vertex does not change. -/
+theorem new_dist_self {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex → ℕ∞}
+    (hs : StepSpec st u d') : d' u = st.distances u := by
+  apply le_antisymm (hs.d_le u)
+  rcases hs.d_origin u with h | ⟨w, _, h⟩
+  · exact h.ge
+  · rw [h]
+    exact le_self_add
+
+
+/-- Distances of already visited vertices never change. -/
+theorem visited_stable {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex → ℕ∞}
+    (inv : Invariant st) (hs : StepSpec st u d') {x : Vertex} (hx : x ∈ st.visited) :
+    d' x = st.distances x := by
+  apply le_antisymm (hs.d_le x)
+  rcases hs.d_origin x with h | ⟨w, he, h⟩
+  · exact h.ge
+  · obtain ⟨n, hn, hwn⟩ := inv.sound u hs.u_fin
+    have h1 := inv.visited_opt x hx (n + w) (Walk.step hwn he)
+    rw [h, hn]
+    first
+    | exact_mod_cast h1
+    | (rw [← Nat.cast_add]; exact h1)
+
+
+
 end Dijkstra
