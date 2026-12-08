@@ -32,13 +32,11 @@ structure DijkstraState (Vertex) where
  visited  : Finset Vertex
  distances : Vertex → ℕ∞
 
+/- InitialState outlines the initial state of the Dijkstra algorithm -/
 def InitialState (g : WeightedGraph Vertex) (s : Vertex)
 : DijkstraState Vertex :=
-  { graph := g,
-    source := s,
-    visited := ∅,
-    distances := fun v => if v = s then 0 else ⊤}
-/- InitialState definition:
+  { graph := g, source := s, visited := ∅,distances := fun v => if v = s then 0 else ⊤}
+/- I nitialState definition:
    graph: The weighted graph is initialied to the input graph g
    source: The source vertex is initialized to the input vertex s
    visited : The visited nodes are set to an empty set
@@ -117,12 +115,15 @@ structure StepSpec (st : DijkstraState Vertex) (u : Vertex)
    d_origin : the new distances are either the old distances or obtained
    by relaxing along edges leaving u -/
 
-/- The Next function updates the state by marking a vertex as visited
-and updating its distance -/
-
+/-Next function definition outlines the update process for the Dijkstra algorithm-/
+/- d' : the new distance function -/
 def Next (st : DijkstraState Vertex) (u : Vertex)
     (d' : Vertex → ℕ∞) : DijkstraState Vertex :=
   { st with visited := insert u st.visited, distances := d' }
+
+def Done (st : DijkstraState Vertex) : Prop :=
+  ∀ v ∈ st.graph.vertices, v ∉ st.visited → st.distances v = ⊤
+/- Done definiton shows that the algorithm is complete if all unvisited vertices have infinite distance -/
 
 /- The Step inductive defines the valid transitions in the algorithm
    It uses the StepSpec to ensure each transition is valid
@@ -131,10 +132,8 @@ inductive Step [DecidableEq Vertex] : DijkstraState Vertex → DijkstraState Ver
   | mk (st : DijkstraState Vertex) (u : Vertex) (d' : Vertex → ℕ∞) :
       StepSpec st u d' → Step st (Next st u d')
 
-/-- The definition Done shows that the algorithm is complete.
-Used to terminate the loop -/
-def Done (st : DijkstraState Vertex) : Prop :=
-  ∀ v ∈ st.graph.vertices, v ∉ st.visited → st.distances v = ⊤
+
+
 
 /- Theorem enat_zero_ne_top shows that zero is not equal to top -/
 
@@ -167,18 +166,14 @@ that are maintained throughout the algorithm --/
 structure Invariant (st : DijkstraState Vertex) : Prop where
   source_mem : st.source ∈ st.graph.vertices
   visited_sub : st.visited ⊆ st.graph.vertices
-  /-- every finite distance is the weight of a real walk -/
   sound : ∀ v, st.distances v ≠ ⊤ →
     ∃ n : ℕ, st.distances v = n ∧ Walk st.graph st.source v n
-  /-- visited vertices have a distance no larger than any walk: it is optimal -/
   visited_opt : ∀ v ∈ st.visited, ∀ n : ℕ, Walk st.graph st.source v n →
     st.distances v ≤ (n : ℕ∞)
-  /-- edges out of visited vertices are already relaxed -/
   closed : ∀ x ∈ st.visited, ∀ y (w : ℕ), (y, w) ∈ st.graph.outgoing x →
     st.distances y ≤ st.distances x + (w : ℕ∞)
   source_zero : st.distances st.source = 0
   source_seen : st.visited.Nonempty → st.source ∈ st.visited
-  /-- a vertex with a finite distance is the source or hangs off a visited vertex -/
   frontier : ∀ v, v ∉ st.visited → st.distances v ≠ ⊤ →
     v = st.source ∨ ∃ x ∈ st.visited, ∃ w : ℕ, (v, w) ∈ st.graph.outgoing x
 
