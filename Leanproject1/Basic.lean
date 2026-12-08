@@ -1,11 +1,9 @@
 import Mathlib
 
-/-  Dijkstra's shortest path Algorithm: The project aims to prove
-the correctness of the algorithm by showng that the invariant conditions hold at each step.
+/-!
+Dijkstra's shortest path algorithm: The project aims to prove
+the correctness of the algorithm by showing that the invariant conditions hold at each step.
 -/
-
--- We start by defining the definitions
-
 
 namespace Dijkstra
 
@@ -73,6 +71,7 @@ def ShortestDistance (g : WeightedGraph Vertex) (s v : Vertex)
 /-A theroem that shows that if a to b exists and
  b to c also exists then a to c also exists -/
 
+omit [DecidableEq Vertex] in
 theorem Walk.append_edge {g : WeightedGraph Vertex} {a b c : Vertex} {x y : ℕ}
     (h1 : Walk g a b x) (h2 : (c, y) ∈ g.outgoing b) :
     Walk g a c (x + y) :=
@@ -82,6 +81,7 @@ theorem Walk.append_edge {g : WeightedGraph Vertex} {a b c : Vertex} {x y : ℕ}
 Settled to one that is Unsettled, you need to first
 get out of the set S for settled vertices to reach the unsettled vertex. -/
 
+omit [DecidableEq Vertex] in
 theorem Walk.exit {g : WeightedGraph Vertex} (S : Finset Vertex)
 {a u : Vertex} {n : ℕ} (h : Walk g a u n) : a ∈ S → u ∉ S →
 ∃ x y : Vertex, ∃ w m : ℕ, x ∈ S ∧ y ∉ S ∧ (y, w) ∈ g.outgoing x ∧
@@ -119,7 +119,8 @@ structure StepSpec (st : DijkstraState Vertex) (u : Vertex)
 
 /- The Next function updates the state by marking a vertex as visited
 and updating its distance -/
-def Next [DecidableEq Vertex] (st : DijkstraState Vertex) (u : Vertex)
+
+def Next (st : DijkstraState Vertex) (u : Vertex)
     (d' : Vertex → ℕ∞) : DijkstraState Vertex :=
   { st with visited := insert u st.visited, distances := d' }
 
@@ -131,39 +132,37 @@ inductive Step [DecidableEq Vertex] : DijkstraState Vertex → DijkstraState Ver
       StepSpec st u d' → Step st (Next st u d')
 
 /-- The definition Done shows that the algorithm is complete.
-Used to terminate the loop  -/
+Used to terminate the loop -/
 def Done (st : DijkstraState Vertex) : Prop :=
   ∀ v ∈ st.graph.vertices, v ∉ st.visited → st.distances v = ⊤
 
 /- Theorem enat_zero_ne_top shows that zero is not equal to top -/
 
 theorem enat_zero_ne_top : (0 : ℕ∞) ≠ ⊤ := by
-  first
-  | simp
-  | exact_mod_cast ENat.coe_ne_top 0
+  simp
 
 /- Theorem enat_coe_ne_top shows that any finite number n is not equal to the top element -/
 
 theorem enat_coe_ne_top (n : ℕ) : (n : ℕ∞) ≠ ⊤ := by
-  first
-  | simp
-  | exact ENat.coe_ne_top n
+  simp
 
-/- Theorem enat_top_not_le_coe shows that the top element is not less than or equal to any finite number -/
+
+/- Theorem enat_top_not_le_coe shows that the top element is not less
+than or equal to any finite number -/
 theorem enat_top_not_le_coe (n : ℕ) : ¬ ((⊤ : ℕ∞) ≤ (n : ℕ∞)) := by
-  first
-  | simp
-  | exact not_le_of_lt (ENat.coe_lt_top n)
+    simp
+
 
 
 /- The Structure Invariant defines the properties
 that are maintained throughout the algorithm --/
 
-/- The Invariant structure defines the properties that are maintained throughout the algorithm.
-   It ensures that the source vertex is in the graph, the visited vertices are a subset of the graph,
-   every finite distance corresponds to a real walk, visited vertices have optimal distances,
-   edges out of visited vertices are relaxed, the source has distance zero, and
-   vertices with finite distances are either the source or connected to visited vertices. -/
+/-! The Invariant structure defines the properties that are maintained throughout the algorithm.
+   It ensures that the source vertex is in the graph, the visited vertices are a
+   subset of the graph, every finite distance corresponds to a real walk, visited
+   vertices have optimal distances, edges out of visited vertices are relaxed, the
+   source has distance zero, and vertices with finite distances are
+   either the source or connected to visited vertices. --/
 
 structure Invariant (st : DijkstraState Vertex) : Prop where
   source_mem : st.source ∈ st.graph.vertices
@@ -192,8 +191,6 @@ theorem enat_cast_add_le {m w n : ℕ} (h : m + w ≤ n) :
     (m : ℕ∞) + (w : ℕ∞) ≤ (n : ℕ∞) := by
   first
   | exact_mod_cast h
-  | (rw [← Nat.cast_add]; exact_mod_cast h)
-
 
 /- The theorem invariant_initial shows that the invariant
  holds at the start of the algorithm -/
@@ -212,20 +209,20 @@ theorem invariant_initial (g : WeightedGraph Vertex) (s : Vertex) (hs : s ∈ g.
   · -- source_mem
     exact hs
   · -- visited_sub
-    show (∅ : Finset Vertex) ⊆ g.vertices
+    change (∅ : Finset Vertex) ⊆ g.vertices
     exact Finset.empty_subset _
   · -- sound
     intro v hv
     by_cases h : v = s
     · refine ⟨0, ?_, ?_⟩
-      · show (if v = s then (0 : ℕ∞) else ⊤) = ((0 : ℕ) : ℕ∞)
+      · change (if v = s then (0 : ℕ∞) else ⊤) = ((0 : ℕ) : ℕ∞)
         simp [h]
-      · show Walk g s v 0
+      · change Walk g s v 0
         rw [h]
         exact Walk.base
     · exfalso
       apply hv
-      show (if v = s then (0 : ℕ∞) else ⊤) = ⊤
+      change (if v = s then (0 : ℕ∞) else ⊤) = ⊤
       simp [h]
   · -- visited_opt (nothing is visited yet)
     intro v hv
@@ -234,7 +231,7 @@ theorem invariant_initial (g : WeightedGraph Vertex) (s : Vertex) (hs : s ∈ g.
     intro x hx
     simp [InitialState] at hx
   · -- source_zero
-    show (if s = s then (0 : ℕ∞) else ⊤) = 0
+    change (if s = s then (0 : ℕ∞) else ⊤) = 0
     simp
   · -- source_seen
     intro h
@@ -245,7 +242,7 @@ theorem invariant_initial (g : WeightedGraph Vertex) (s : Vertex) (hs : s ∈ g.
     by_contra h
     apply hv
     have h' : v ≠ s := h
-    show (if v = s then (0 : ℕ∞) else ⊤) = ⊤
+    change (if v = s then (0 : ℕ∞) else ⊤) = ⊤
     simp [h']
 
 
@@ -253,10 +250,12 @@ theorem invariant_initial (g : WeightedGraph Vertex) (s : Vertex) (hs : s ∈ g.
 /-! ## Part 3: helper lemmas about one step -/
 
 
-/-- If nothing is visited yet, the vertex chosen is the source. -/
+/- If nothing is visited yet, the vertex chosen is the source. -/
+omit [DecidableEq Vertex] in
 theorem first_is_source {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex → ℕ∞}
     (inv : Invariant st) (hs : StepSpec st u d') (hemp : st.visited = ∅) :
     u = st.source := by
+  classical
   rcases inv.frontier u hs.u_new hs.u_fin with h | ⟨x, hx, _⟩
   · exact h
   · rw [hemp] at hx
@@ -266,9 +265,11 @@ theorem first_is_source {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex �
 
 /- The theorem least_le_walk shows that the distance to the chosen vertex
  is no larger than the weight of any walk to it. -/
+ omit [DecidableEq Vertex] in
 theorem least_le_walk {st : DijkstraState Vertex} {u : Vertex} {d' : Vertex → ℕ∞}
     (inv : Invariant st) (hs : StepSpec st u d') {n : ℕ}
     (hw : Walk st.graph st.source u n) : st.distances u ≤ (n : ℕ∞) := by
+  classical
   rcases st.visited.eq_empty_or_nonempty with hemp | hne
   · rw [first_is_source inv hs hemp, inv.source_zero]
     exact zero_le
@@ -325,7 +326,7 @@ theorem invariant_next (st : DijkstraState Vertex) (u : Vertex) (d' : Vertex →
   · -- source_mem
     exact inv.source_mem
   · -- visited_sub
-    show insert u st.visited ⊆ st.graph.vertices
+    change insert u st.visited ⊆ st.graph.vertices
     exact Finset.insert_subset_iff.mpr ⟨hs.u_mem, inv.visited_sub⟩
   · -- sound
     intro v hv
@@ -375,7 +376,7 @@ theorem invariant_next (st : DijkstraState Vertex) (u : Vertex) (d' : Vertex →
   · -- frontier
     intro v hv hdv
     change d' v ≠ ⊤ at hdv
-    show v = st.source ∨ ∃ x ∈ insert u st.visited, ∃ w : ℕ, (v, w) ∈ st.graph.outgoing x
+    change v = st.source ∨ ∃ x ∈ insert u st.visited, ∃ w : ℕ, (v, w) ∈ st.graph.outgoing x
     have hv' : v ∉ insert u st.visited := hv
     have hvv : v ∉ st.visited := fun h => hv' (Finset.mem_insert_of_mem h)
     rcases hs.d_origin v with h | ⟨w, he, h⟩
