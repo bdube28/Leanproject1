@@ -1,0 +1,389 @@
+\documentclass{article}
+\usepackage{listings}
+
+\usepackage{color}
+\definecolor{keywordcolor}{rgb}{0.7, 0.1, 0.1}   % red
+\definecolor{tacticcolor}{rgb}{0.0, 0.1, 0.6}    % blue
+\definecolor{commentcolor}{rgb}{0.4, 0.4, 0.4}   % grey
+\definecolor{symbolcolor}{rgb}{0.0, 0.1, 0.6}    % blue
+\definecolor{sortcolor}{rgb}{0.1, 0.5, 0.1}      % green
+\definecolor{attributecolor}{rgb}{0.7, 0.1, 0.1} % red
+\def\lstlanguagefiles{lstlean.tex}
+% set default language
+\lstset{language=lean}
+
+
+\title{Dijkstra's Algorithm In Lean 4}
+\author{Bukhosi Dube}
+\date{December 2026}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction}
+
+The following project aims to prove the correctness of Dijkstra's shortest-path algorithm in Lean 4 using the Mathlib library. Provided a connected graph with non negative edges, dijkstra's algorithm computes the shortest distance from a single source vertex s, to any reachable vertex v on the graph. A priority queue is used to add settled nodes, whose shortest distances have been computed, starting with the source node. Rather than using a priority queue or any other Data Structure, the project models dijkstra's algorithm as a transition system and proves its correctness by showing that a set of invariants are maintained at each transition state of the algorithm. 
+\\
+\\
+The main proof of the project is $dijkstra\_correct$. It states that for any vertex v and distance n, v has the shortest distance of n if and only if the distance computed in the
+final state is equal to n. Additionally, if there is no walk from
+the source to v, then the calculated distance is infinity. 
+\\
+\\
+The main proof in Computer Science is as follows: 
+\\
+\\
+Let G = (V, E) be a weighted connected graph with non-negative weights on all edges: w(u, v) $\geq$ 0 for each edge (u,v) $\in$ E, and s E V as the source vertex. When Dijkstra(G, s) is computed, v.d = $\delta$(s, v) $\quad$ \text{for every node } v \in V(G).
+\\
+\\
+ $\delta$(s, v) =
+  \begin{cases}
+    $\text${the length of a shortest path to } v & \text{if there is a shortest path to } v, $\infty$ & \text{otherwise(v is unreachable from s)}$\}$
+  \end{cases}
+
+
+\section{AI Disclosure}
+
+The Visual Studio Code AI Assistant was used to draft the structure of the connected, weighted graph and used to explain new Lean 4 concepts and syntax encountered in the project. Furthermore, Claude AI was used to generate the remaining code for transitioning through states and also formulate an invariant structure to test the correctness of the proof at each state. 
+
+\section{Modeling The Abstract Version Of The Graph}
+
+\subsection{Weighted Graph}
+
+The structure of the Weighted Graph is defined as a finite set of vertices with a function mapping that takes a vertex v and returns a pair of (vertex, edge distance) for each outgoing edge from v. The Type Nat was used to ensure that the weights of the edges where natural, thus, non-negative.
+\\
+\\
+The $edge\_endpoints\_mem$ field ensures that for all the edges in the graph, their endpoints are contained in the vertices set. 
+\begin{lstlisting}
+  structure WeightedGraph (Vertex) where
+  
+  vertices : Finset Vertex
+  
+  outgoing : Vertex → List (Vertex × Nat)
+  
+  edge_endpoints_mem :
+    ∀ {source target weight},
+      (target, weight) ∈ outgoing source →
+      source ∈ vertices ∧ target ∈ vertices
+
+\end{lstlisting}
+
+\subsection{Walk And Shortest Distance}
+
+A walk is an inductive relation that calculates the distance from one vertex to another on the graph. 
+\begin{lstlisting}
+inductive Walk (g : WeightedGraph Vertex) :
+Vertex → Vertex → ℕ → Prop
+
+| base {v : Vertex} : Walk g v v 0
+
+| step {a b c : Vertex} {x y: ℕ} :
+Walk g a b x → (c, y) ∈ g.outgoing b → Walk g a c (x + y)
+\end{lstlisting}
+\\
+The base case states that the Walk on graph g from vertex v to the same vertex v is 0. Otherwise, if there exists a walk from a to b of distance x, and there is a reachable vertex c from b connected by an edge of distance c, then there is a walk from a to c of distance x + y. 
+\\
+\\
+The Shortest Distance definition outlines that the least weight of a particular walk from s to v, amongst all the possible weights, is the shortest distance from s to v. 
+\begin{lstlisting}
+def ShortestDistance (g : WeightedGraph Vertex) (s v : Vertex)
+ (n : ℕ) : Prop :=
+ 
+ Walk g s v n ∧  ∀ m, Walk g s v m → n ≤ m
+\end{lstlisting}
+
+
+\subsection{Dijkstra's State and Initial State}
+The following structures specify the state of the graph input of the algorithm at any step. 
+The DijkstraState shows the graph being searched and its stating vertex, and both do not change throughout each transition of the algorithm. The visited field is the list of all the visited vertices in the graph whose shortest distances have been already computed. The list increases with each iteration. The distances field outlines the tentative distances from the source to each vertex. The distances live in $\mathbb{N}\infty$, with the distances for the vertices not yet reached set to $\infty$.
+\\
+\begin{lstlisting}
+ structure DijkstraState (Vertex) where
+ 
+ graph : WeightedGraph Vertex
+ 
+ source : Vertex
+ 
+ visited  : Finset Vertex
+ 
+ distances : Vertex → ℕ∞
+\end{lstlisting}
+\\
+The InitialState defines the state of the graph at the beginning of the algorithm. The visited list is set to empty and all the distances are set to infinity except for the distance from s to s which is set to 0. 
+\begin{lstlisting}
+def InitialState (g : WeightedGraph Vertex) (s : Vertex): 
+DijkstraState Vertex :=
+
+{ graph := g, source := s, visited := ∅,
+distances := fun v => if v = s then 0
+\end{lstlisting}
+
+\section{Transitioning Between Each State}
+
+This section focuses on the requisites at each step of the algorithm, the transitions from one state to the other and finally the termination of the algorithm. 
+
+\subsection{Specifying A Valid Step}
+First, the StepSpec structure states what a valid step looks like. For a given state st, vertex u, and a distance function d', the following conditions should hold for a step to be valid: 
+\begin{itemize}
+    \item $u\_mem$ - vertex u is contained in the graph
+    \item $u\_new$ - the vertex u has yet to be visited 
+    \item $u\_fin$ - the vertex u has a finite distance 
+    \item $u\_least$ - vertex u has the shortest distance among unvisited nodes
+    \item $d\_le$ - the distance never increase
+    \item $d\_relax$ - every edge leaving the vertex u has been updated using the distance function d', implying that d' v $\leq$ u + w
+    \item $d\_origin$ - each new distance is either unchanged or updated by relaxing an edge out of u. 
+    
+\end{itemize}
+\begin{lstlisting}
+structure StepSpec (st : DijkstraState Vertex) (u : Vertex)
+(d' : Vertex → ℕ∞) : Prop where
+
+u_mem : u ∈ st.graph.vertices
+
+u_new : u ∉ st.visited
+
+u_fin : st.distances u ≠ ⊤
+
+u_least : ∀ v ∈ st.graph.vertices,
+
+v ∉ st.visited → st.distances u ≤ st.distances v
+
+d_le : ∀ v, d' v ≤ st.distances v
+
+d_relax : ∀ v (w : ℕ), (v, w) ∈ st.graph.outgoing u →
+d' v ≤ st.distances u + (w : ℕ∞)
+
+d_origin : ∀ v, d' v = st.distances v ∨
+∃ w : ℕ, (v, w) 
+∈ st.graph.outgoing u ∧ d' v = st.distances u + (w : ℕ∞)
+\end{lstlisting}
+ 
+\subsection{Transitions And Termination}
+To move from one state to another, Next builds the successive step in the algorithm sequence. It adds a settled node into the visited nodes list and update the distance function for all the vertices not settled.
+Then Step specifies that the algorithm can progress from a state to a new state built by Next if all the conditions hold in the initial state. It uses the StepSpec structure to ensure the conditions hold. 
+\\
+\\
+\begin{lstlisting}
+def Next (st : DijkstraState Vertex) (u : Vertex)
+
+(d' : Vertex → ℕ∞) : DijkstraState Vertex :=
+{ st with visited := insert u st.visited, distances := d' }
+
+inductive Step [DecidableEq Vertex] : 
+DijkstraState Vertex → DijkstraState Vertex → Prop
+| mk (st : DijkstraState Vertex) (u : Vertex) (d' : Vertex → ℕ∞)
+
+: StepSpec st u d' → Step st (Next st u d')
+\end{lstlisting}
+\\
+\\
+The algorithm terminates if all the reachable vertices are settled. Thus, the distances of the unvisited vertices that are unreachable are left set at infinity. 
+\\
+\begin{lstlisting}
+def Done (st : DijkstraState Vertex) : Prop :=
+∀ v ∈ st.graph.vertices, v ∉ st.visited → st.distances v = ⊤
+\end{lstlisting}
+
+\section{The Invariant}
+The Invariant is a list of all facts that hold at each step of the algorithm. It is established at the start, maintained throughout the whole algorithm, and used to imply the final solution when the algorithm ends. It is the heartbeat of the algorithm.
+\\
+\\
+\begin{lstlisting}
+structure Invariant (st : DijkstraState Vertex) : Prop where
+
+source_mem : st.source ∈ st.graph.vertices
+
+visited_sub : st.visited ⊆ st.graph.vertices
+
+sound : ∀ v, st.distances v ≠ ⊤ →
+∃ n : ℕ, st.distances v = n ∧ Walk st.graph st.source v n
+
+visited_opt : ∀ v ∈ st.visited, ∀ n : ℕ, Walk st.graph st.source v n →
+st.distances v ≤ (n : ℕ∞)
+
+closed : ∀ x ∈ st.visited, ∀ y (w : ℕ), (y, w) ∈ st.graph.outgoing x →
+st.distances y ≤ st.distances x + (w : ℕ∞)
+
+source_zero : st.distances st.source = 0
+
+source_seen : st.visited.Nonempty → st.source ∈ st.visited
+
+frontier : ∀ v, v ∉ st.visited → st.distances v ≠ ⊤ →
+v = st.source ∨ ∃ x ∈ st.visited, ∃ w : ℕ, (v, w) ∈ st.graph.outgoing x
+\end{lstlisting}
+\\
+\\
+The invariant consists of eight fields partitioned into 5 groups: 
+\\
+\\\textbf{Structural Facts}
+\\
+\\\texttt{source\_mem} confirms that the source vertex is contained in the vertices list of the graph. \texttt{visited\_sub} shows that the list of the visited vertices is a subset of the vertices of the graph. At every stage of the algorithm, the source vertex should remain unchanged and contained in the vertices list, and the visited vertices list should always be a subset of the vertices in the graph. 
+\\
+\\
+\textbf{Distances Are Real}
+\\
+\\
+\texttt{sound}: Every finite distance corresponds to a real walk of that exact weight. Thus, the distance function never claims a distance that cannot be achieved during the traversal of the graph. 
+\\
+\\
+\textbf{Optimality}
+\\
+\\
+\texttt{visited\_opt}: For any visited vertex, the computed distance is at most the weight of every weight of any walk to it. Hence, the stored distances of the setted vertices are final. Together with the \texttt{sound} field, it argues that the visited vertices have the final shortest distances. 
+\\
+\\
+\textbf{Relaxation}
+\\
+\\
+\texttt{closed}: The distances of every edge that leaves a settled node u have been updated using the distance function such that the target's distance is at most the distance from s to u plus the distance of the edge from u to target vertex v.
+\\
+\\
+\textbf{Source and Frontier}
+\\
+\\\texttt{source\_zero}: At any state st, the distance of the source vertex s is zero. 
+\\
+\texttt{source\_seen}: This field ensures that whenever the visited nodes list is non-empty, the source node is already contained in it. Hence, it ensures that the source node is the first vertex to be appended to the visited vertex list. 
+\\
+\texttt{frontier}: If a vertex has a finite distance and is yet to be visited then it is either the source vertex at the state of the algorithm or some vertex adjacent to a vertex that has just been visited, and whose edges have been relaxed. 
+\\
+\\
+\section{Key Layers Of The Proof}
+Thus section focuses on the key lemmas and theorems that move us closer to the main theorem. The proof relies on four fundamental ideas: show that there is an invariant, show that it holds both at the start and at every step executed in the algorithm, and show that the final state and the invariant gives the expected solution for the proof. 
+\\
+\\
+The proof has five layers:  the initial state, arithmetic helpers, one-step lemmas, preservation of the invariants, and verification of the distances when the algorithm terminates. 
+\\
+\\
+\textbf{The Initial State}
+\\
+\\\texttt{invariant\_initial} shows that the invariant properties at the start of the algorithm in \texttt{InitialState} g s  whenever s $\in$ g.vertices. Due to nothing being visited yet, fields like \texttt{visited\_opt} and \texttt{visited\_sub} are empty. Only thr finite distance is the trivial walk from the source to itself witnessed by the empty walk. 
+\\
+\\
+\\\textbf{Arithmetic Helpers}
+\\
+\\
+There are theorems about $\mathbb{N}\infty$ that ensures that the main proofs are readable: \texttt{enat\_zero\_ne\_top}, \texttt{enat\_coe\_ne\_top}, \texttt{enat\_top\_not\_le\_coe}, and \\\texttt{enat\_cast\_add\_le}. They used to confirm that 0 is not equal to infinity, any finite natural number n is not equal to infinity, and infinity is not less than or equal to any finite number n. Casts between $\mathbb{N}\infty$ and $\mathbb{N}$ are tedious, thus these small theorems ensures that we do not have to do extra work when moving between the two types in the proofs. 
+
+\begin{lstlisting}
+theorem enat_zero_ne_top : (0 : ℕ∞) ≠ ⊤ := by
+  simp
+
+theorem enat_coe_ne_top (n : ℕ) : (n : ℕ∞) ≠ ⊤ := by
+  simp
+
+theorem enat_top_not_le_coe (n : ℕ) : 
+¬ ((⊤ : ℕ∞) ≤ (n : ℕ∞)) := by
+    simp
+
+theorem enat_cast_add_le {m w n : ℕ} (h : m + w ≤ n) :
+    (m : ℕ∞) + (w : ℕ∞) ≤ (n : ℕ∞) := by
+  first
+  | exact_mod_cast h
+  
+\end{lstlisting}
+\\
+\\
+\textbf{One-Step Lemmas}
+\\
+\\
+The following lemmas describe a valid step. 
+\\
+\begin{itemize}
+    \item \texttt{Walk.exit}: the theorem that shows that when moving from a vertex that is
+Settled to one that is Unsettled, you need to first
+get out of the set S for settled vertices to reach the unsettled vertex If a walk starts inside a set $S$ (settled vertices) and ends outside it, then there is an edge from some $x \in S$ to some $y \notin S$, with a walk to $x$ of weight $m$ and $m + w \le n$, where $w$ is the weight of the crossing edge and $n$ is the weight of the original walk. It is still unproved, hence a \texttt{sorry} was used as a gap filler.
+\\
+\\
+\item \texttt{first\_is\_source}: The theorem proves that if the visited nodes set is empty, then the chosen vertex is the source vertex s. 
+\\
+\\
+\item \texttt{least\_le\_walk}: It is a fundamental proof that proves the greedy argument of the proof. The theorem hows that the distance to the chosen vertex is no larger than the weight of any walk to it. The distance of a chosen vertex u has at most the distance of any walk to it. If nothing is chosen yet, s is chosen and the distance to it is set to zero. Otherwise,  \texttt{least\_le\_walk} provide a crossing edge to connected an unvisited node to a visited node, and a block of inequalities completes the argument: 
+\\
+\\
+\begin{lstlisting}
+calc st.distances u ≤ st.distances y := hs.u_least y hyV hy'
+
+ _ ≤ st.distances x + (w : ℕ∞) := inv.closed x hx y w he
+ 
+ _ ≤ (m : ℕ∞) + (w : ℕ∞) := add_le_add (inv.visited_opt x hx m hwx) le_rfl
+ 
+ _ ≤ (n : ℕ∞) := enat_cast_add_le hle
+ 
+
+\end{lstlisting}
+\\
+\\
+The code snippet shows that for a vertex u, its distance is at most the weight n of any walk from the source to it. 
+\\
+\\
+\item \texttt{new\_dist\_self}: the new distance of the chosen vertex does not change.
+\\
+\\
+\item \texttt{visited\_stable}: The visited vertices maintain their distances. The proof uses \texttt{sound} to turn $u$'s distance into a real walk, extends it by the relaxed edge, and applies \texttt{visited\_opt} to show the relaxed value cannot be smaller, thus optimal.
+\end{itemize}
+\\
+\\
+\textbf{Preservation And Reachability}
+\\
+\\
+\texttt{invariant\_next} proves that a step preserves all eight invariant fields, and it is the largest single proof in the file. The following is a highlight of some of the fields.
+
+\begin{itemize}
+\item \texttt{sound}: a new distance is either an old one or $d(u) + w$ (where w is the weight of an edge that connects a settled vertex u to some neighboring vertex v). In the second case, the walk to $u$ extended by the relaxed edge gives a walk of exactly the new weight.
+\item \texttt{visited\_opt}: for the new vertex $u$, use \texttt{new\_dist\_self} and 
+\texttt{least\_le\_walk}. For older visited vertices, use \texttt{visited\_stable}, or simply that distances never increase. The distance of the settled vertex u is optimal.
+
+\item \texttt{closed}: edges out of $u$ are covered by \texttt{d\_relax}. Edges out of older visited vertices use \texttt{visited\_stable} and the old \texttt{closed} fact.
+\item \texttt{frontier}: a vertex whose distance came from relaxing an edge out of $u$ is now adjacent to the visited vertex $u$. Its distances have been updated due to being neighbors with the visited node, implying that they are now reachable.
+\end{itemize}
+\texttt{invariant\_step} lifts this from \texttt{Next st u d'} to the \texttt{Step} relation (still \texttt{sorry}). \texttt{invariant\_reachable} then extends it to every reachable state by induction on \texttt{ReflTransGen}. A small lemma, \texttt{reachable\_graph\_source}, records that the graph and source never change along a run, so the final statement can be phrased in terms of the original $g$ and $s$.
+\\
+\\
+\textbf{Verification Of The Final Distances}
+\\
+\\
+
+When the algorithm is finished, the following lemmas combine to give the result.
+
+\begin{itemize}
+  \item \texttt{source\_visited\_of\_done}: the source is visited, since otherwise it would be an unvisited vertex with distance $0$, contradicting \texttt{Done}.
+  
+  \item \texttt{dist\_le\_of\_done}: the computed distance is at most the weight of any walk. For visited vertices this is \texttt{visited\_opt}. For the unvisited vertices, they are unreachable, thus, its distance remains $\infty$.
+  
+  \item \texttt{shortestDistance\_of\_done} and \texttt{dist\_eq\_of\_shortest}: the two directions of the equivalence relation of the main proof. Soundness gives a walk of the computed weight and \texttt{dist\_le\_of\_done} shows no walk is lighter; for the reverse direction, compare the computed distance with a known shortest walk.
+  
+  \item \texttt{dist\_top\_of\_unreachable}: a vertex with no walk from the source cannot have a finite distance, because \texttt{sound} would then produce a walk. Hence, the distance of any unreachable vertex remains $\infty$. 
+  \\
+\end{itemize}
+\section{The Main Theorem}
+\\
+The following is the main theorem of the proof constructed by lemmas and theorems already mentioned. 
+\begin{lstlisting}
+theorem dijkstra_correct {g : WeightedGraph Vertex} {s : Vertex} (hs : s ∈ g.vertices)
+    {st : DijkstraState Vertex}
+    (hreach : Relation.ReflTransGen Step (InitialState g s) st) (hd : Done st) :
+    (∀ v n, ShortestDistance g s v n ↔ st.distances v = (n : ℕ∞)) ∧
+    (∀ v, (¬ ∃ n, Walk g s v n) → st.distances v = ⊤) := by
+    
+  have inv := invariant_reachable hs hreach
+  
+  obtain ⟨hg, hsrc⟩ := reachable_graph_source hreach
+  
+  rw [← hg, ← hsrc]
+  
+  exact ⟨fun v n => ⟨fun h => dist_eq_of_shortest inv hd h,
+     fun h => shortestDistance_of_done inv hd h⟩,
+     fun v h => dist_top_of_unreachable inv h⟩
+     
+\end{lstlisting}
+\\
+Stating from an initial state st, taking the necessary steps to complete the algorithm (hreach), and arriving at the last state (hd),
+the final distances of vertices are correctly computed. That is:
+\begin{itemize}
+    \item for any vertex v, and distance n, the n is the shortest distance from s to v $\iff$ the distance function specifies that the distance to v is n.
+    \item All the vertices with no walk from s are unreachable, hence, their distances remain unchanged at $\infty$.
+\end{itemize}
+The proof shows that the final state is reachable from the initial state and all the invariants hold throughout (inv). The obtain tactic shows that the source node and the graph is not changed when moving from the initial state to the final state. Then, the rw tactic updates the graph and the source (st.graph = g and st.source = s). Then the exact tactic computes the goals of the proof: n is the shortest distance $\iff$ the distance function states that n is the shortest distance or the distance is unreachable, thus, it is set to $\infty$.
+
+\end{document}
