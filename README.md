@@ -1,13 +1,5 @@
 # Leanproject1
 
-## GitHub configuration
+## Dijkstra's Algorithm In Lean 4 
 
-To set up your new GitHub repository, follow these steps:
-
-* Under your repository name, click **Settings**.
-* In the **Actions** section of the sidebar, click "General".
-* Check the box **Allow GitHub Actions to create and approve pull requests**.
-* Click the **Pages** section of the settings sidebar.
-* In the **Source** dropdown menu, select "GitHub Actions".
-
-After following the steps above, you can remove this section from the README file.
+The following project aims to prove the correctness of Dijkstra's shortest-path algorithm in Lean 4 using the Mathlib library. The lean code is in the Leanproject1 folder. The Final_Project_Write_Up is  a pdf of the write-up generated from main.tex file in LaTeX. 
