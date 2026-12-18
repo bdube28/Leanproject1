@@ -40,7 +40,6 @@ def InitialState (g : WeightedGraph Vertex) (s : Vertex)
    graph: The weighted graph is initialied to the input graph g
    source: The source vertex is initialized to the input vertex s
    visited : The visited nodes are set to an empty set
-   unvisited : All the unvisited nodes in graph g
    distances: The distance from source s to itself is 0, and
    the distance to all the other nodes from s is set to a top value T which represents infinity.
     -/
